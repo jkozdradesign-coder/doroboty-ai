@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { JobCard } from "@/features/jobs/job-card";
 import { ApplicationOfferPreview } from "@/features/jobs/application-offer-preview";
+import { ProjectSection } from "@/features/projects/project-section";
+import { ProjectPicker } from "@/features/projects/project-picker";
 import { usePrototype } from "./store";
 import { currentPerson, publishedJobs, stageLabels, MIN_APPLICATION_ANSWER_LENGTH } from "./model";
 import { PageTitle, Empty, NotFound, Notice } from "./shell";
@@ -197,6 +199,7 @@ export function ProfilePage({ preview = false }: { preview?: boolean }) {
           {message && <p role="status">{message}</p>}
         </form>
       )}
+      <ProjectSection projects={person.projects} readOnly={preview} />
       <section className="prototype-panel mt-6">
         <h2 className="mb-4 flex items-center gap-2">
           <FileText className="size-5" />
@@ -240,6 +243,10 @@ export function ApplyPage() {
   const generated = draft?.generated ?? "";
   const [answer, setAnswer] = useState(draft?.answer ?? "");
   const [consent, setConsent] = useState(false);
+  // A draft may still name a card that was removed from the profile since.
+  const [projectIds, setProjectIds] = useState(() =>
+    (draft?.projectIds ?? []).filter((id) => person.projects.some((x) => x.id === id)),
+  );
   const [message, setMessage] = useState("");
   const [attempted, setAttempted] = useState(false);
   const answerInput = useRef<HTMLTextAreaElement>(null);
@@ -281,7 +288,7 @@ export function ApplyPage() {
       document.getElementById("application-consent")?.focus();
       return;
     }
-    if (run({ type: "submit", jobId: job!.id, notes, generated, answer, consent })) {
+    if (run({ type: "submit", jobId: job!.id, notes, generated, answer, consent, projectIds })) {
       submittedOnce.current = true;
       setSubmitted(true);
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -322,6 +329,18 @@ export function ApplyPage() {
               contextLabel="CV z Twojego profilu"
             />
           </section>
+          <ProjectPicker
+            projects={person.projects}
+            selected={projectIds}
+            disabled={submitted}
+            onChange={(ids) => {
+              setProjectIds(ids);
+              setConsent(false);
+            }}
+            onLeave={() =>
+              run({ type: "draft", jobId: job.id, notes, generated, answer, projectIds })
+            }
+          />
           <section
             className="application-form-section application-answer"
             aria-label="Odpowiedź do aplikacji"
@@ -364,7 +383,9 @@ export function ApplyPage() {
                 aria-label="Zatwierdzam treść i przesłanie aplikacji"
               />
               <span>
-                Zatwierdzam treść aplikacji i przesłanie profilu oraz przykładowego CV pracodawcy.
+                {projectIds.length
+                  ? "Zatwierdzam treść aplikacji i przesłanie profilu, przykładowego CV oraz wybranych projektów pracodawcy."
+                  : "Zatwierdzam treść aplikacji i przesłanie profilu oraz przykładowego CV pracodawcy."}
               </span>
             </label>
             {consentInvalid && (
@@ -387,7 +408,7 @@ export function ApplyPage() {
                 disabled={submitted}
                 variant="outline"
                 onClick={() => {
-                  if (run({ type: "draft", jobId: job.id, notes, generated, answer }))
+                  if (run({ type: "draft", jobId: job.id, notes, generated, answer, projectIds }))
                     setMessage("Szkic został zapisany.");
                 }}
               >

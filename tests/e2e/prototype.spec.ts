@@ -356,7 +356,8 @@ for (const width of [1440, 375]) {
       generated: "Dawna propozycja AI, która nie jest zatwierdzoną odpowiedzią",
       answer: "Zapisana wcześniej odpowiedź kandydata do dalszej edycji.",
     };
-    legacy.drafts.push(draft);
+    // A save made before project cards has no `projectIds`; import fills the default.
+    legacy.drafts.push(draft as (typeof legacy.drafts)[number]);
     await choose(page, "Anna Kowalska");
     await page.goto("/#/app/settings");
     await page.getByLabel("Importuj plik scenariusza").setInputFiles({
@@ -407,7 +408,7 @@ for (const width of [1440, 375]) {
         (key) => JSON.parse(localStorage.getItem(key)!).drafts.at(-1),
         STORAGE_KEY,
       ),
-    ).toEqual({ ...draft, answer: editedAnswer });
+    ).toEqual({ ...draft, answer: editedAnswer, projectIds: [] });
     await page.reload();
     await expect(answer).toHaveValue(editedAnswer);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -994,4 +995,190 @@ test("candidate snapshot supports custom CV and long content at desktop and mobi
   await expect(page.getByRole("tabpanel", { name: "Odpowiedź", exact: true })).toContainText(
     record.answer,
   );
+});
+
+test("candidate adds, keeps, edits and removes an AI project card with the keyboard", async ({
+  page,
+}) => {
+  await choose(page, "Anna Kowalska");
+  await page.goto("/#/app/profil");
+  const section = page.getByRole("region", { name: "Projekty z AI" });
+  await section.getByRole("button", { name: "Dodaj kartę produktu" }).focus();
+  await page.keyboard.press("Enter");
+  const name = section.getByLabel("Nazwa projektu");
+  await expect(name).toBeFocused();
+  await section.getByRole("button", { name: "Zapisz kartę" }).click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(section.getByText("Wybierz oznaczenie: Build, Apply albo Lead.")).toBeVisible();
+
+  await page.keyboard.type("Asystent zgłoszeń klientów z bardzo długą polską nazwą projektu");
+  await section
+    .getByLabel("Opis projektu — sytuacja przed zmianą")
+    .fill("Zgłoszenia trafiały do jednej skrzynki. Odpowiedź trwała dwa dni.");
+  const task = section.getByRole("textbox", { name: "Zadanie 1", exact: true });
+  await task.fill("Zbudowałam klasyfikator. Potem go wdrożyłam.");
+  await section.getByRole("button", { name: "Zapisz kartę" }).click();
+  await expect(section.getByText("Zadanie opisz jednym zdaniem.")).toBeVisible();
+  await task.fill("Zbudowałam klasyfikator zgłoszeń.");
+  await section.getByRole("radio", { name: "Build" }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await expect(section.getByRole("radio", { name: "Apply" })).toBeChecked();
+
+  await section.getByRole("button", { name: "Dodaj zadanie" }).press("Enter");
+  const second = section.getByRole("textbox", { name: "Zadanie 2", exact: true });
+  await expect(second).toBeFocused();
+  await second.fill("Przeprowadziłam warsztat z konsultantami.");
+  await section
+    .getByRole("group", { name: "Oznaczenie zadania 2" })
+    .getByRole("radio", { name: "Lead" })
+    .check();
+  await section.getByLabel("Rola 1", { exact: true }).fill("Kierownik projektu");
+  await section.getByLabel("Zadania roli 1").fill("Priorytety i kontakt z działem obsługi.");
+  await section.getByLabel("Rezultat").fill("Odpowiedź w ciągu czterech godzin.");
+  await section.getByLabel(/^Użycie/).fill("Korzystało z niego ośmiu konsultantów.");
+  // Messages from the failed submit disappear once their fields are fixed.
+  await expect(section.locator(".error-message")).toHaveCount(0);
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // Measure the children too: a clipped overflow would not widen the document.
+  const clipped = () =>
+    section.evaluate((root) => {
+      const right = root.getBoundingClientRect().right;
+      return [...root.querySelectorAll("*:not(.sr-only)")].filter(
+        (element) => element.getBoundingClientRect().right > right + 1,
+      ).length;
+    });
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    expect(await clipped()).toBe(0);
+    await page.screenshot({ path: `artifacts/project-form-${width}.png`, fullPage: true });
+  }
+  let axe = await new AxeBuilder({ page }).include(".project-section").analyze();
+  expect(axe.violations).toEqual([]);
+  await section.getByRole("button", { name: "Zapisz kartę" }).press("Enter");
+  const heading = section.getByRole("heading", { level: 3 });
+  await expect(heading).toBeFocused();
+
+  await page.reload();
+  await expect(heading).toHaveText(/Asystent zgłoszeń klientów/);
+  await expect(section.getByText("Korzystało z niego ośmiu konsultantów.")).toBeVisible();
+  await expect(section.getByRole("listitem").nth(1)).toContainText("Lead");
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    expect(await clipped()).toBe(0);
+    await page.screenshot({ path: `artifacts/project-card-${width}.png`, fullPage: true });
+  }
+  axe = await new AxeBuilder({ page }).include(".project-section").analyze();
+  expect(axe.violations).toEqual([]);
+
+  await page.goto("/#/app/profil/podglad");
+  await expect(heading).toBeVisible();
+  await expect(section.getByRole("button")).toHaveCount(0);
+
+  await page.goto("/#/app/profil");
+  const edit = section.getByRole("button", { name: /^Edytuj kartę/ });
+  await edit.press("Enter");
+  await section.getByRole("button", { name: "Anuluj" }).press("Enter");
+  await expect(edit).toBeFocused();
+  await edit.press("Enter");
+  await section.getByLabel("Nazwa projektu").fill("Nowa nazwa");
+  await section.getByRole("button", { name: "Zapisz kartę" }).click();
+  await expect(heading).toHaveText("Nowa nazwa");
+
+  await section.getByRole("button", { name: /^Usuń kartę/ }).press("Enter");
+  await expect(section.getByRole("button", { name: "Potwierdź usunięcie" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(section.getByRole("button", { name: "Dodaj kartę produktu" })).toBeFocused();
+  await page.reload();
+  await expect(section.getByText("Nie masz jeszcze żadnej karty produktu.")).toBeVisible();
+});
+
+test("candidate attaches at most three projects and the recruiter reads them stacked", async ({
+  page,
+}) => {
+  const state = initialState();
+  state.activePersonId = "candidate-anna";
+  const anna = state.people.find((person) => person.id === "candidate-anna")!;
+  anna.projects = [1, 2, 3, 4].map((n) => ({
+    id: `project-${n}`,
+    name: `Projekt numer ${n} z bardzo długą polską nazwą asystenta zgłoszeń`,
+    before: "Zgłoszenia trafiały do jednej skrzynki.",
+    tasks: [{ description: "Zbudowałam klasyfikator.", category: "build" as const }],
+    roles: [{ role: "Programista", duties: "Integracja." }],
+    result: "Odpowiedź w ciągu czterech godzin.",
+    usage: "Korzystały z niego dwa zespoły.",
+  }));
+  await page.goto("/");
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [STORAGE_KEY, JSON.stringify(state)],
+  );
+  await page.goto("/#/aplikuj/ai-product-manager");
+  await page.reload();
+
+  const picker = page.getByRole("region", { name: "Projekty z AI" });
+  const pick = picker.getByRole("checkbox");
+  for (const n of [0, 1, 2]) {
+    await pick.nth(n).focus();
+    await page.keyboard.press("Space");
+    await expect(pick.nth(n)).toBeChecked();
+  }
+  await expect(pick.nth(3)).toBeDisabled();
+  await expect(picker.getByText("Wybrane: 3 z 3.")).toBeVisible();
+  await picker
+    .getByRole("button", { name: /^Podgląd projektu/ })
+    .first()
+    .press("Enter");
+  await expect(picker.getByText("Korzystały z niego dwa zespoły.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Zapisz szkic" }).click();
+  await page.reload();
+  await expect(pick.nth(2)).toBeChecked();
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `artifacts/project-picker-${width}.png`, fullPage: true });
+  }
+  let axe = await new AxeBuilder({ page }).include(".application-form").analyze();
+  expect(axe.violations).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page
+    .getByLabel("Dlaczego pasujesz do tej roli?")
+    .fill("Prowadziłam wdrożenia AI w zespole obsługi klienta.");
+  await page.getByRole("checkbox", { name: "Zatwierdzam treść i przesłanie aplikacji" }).check();
+  await page.getByRole("button", { name: "Wyślij aplikację" }).click();
+  await expect(page).toHaveURL(/app\/aplikacje/);
+  const id = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).applications.at(-1).id,
+    STORAGE_KEY,
+  );
+
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto(`/#/app/kandydaci/${id}`);
+  await page.getByRole("tab", { name: "Projekty z AI" }).click();
+  const panel = page.getByRole("tabpanel", { name: "Projekty z AI" });
+  const cards = panel.getByRole("article");
+  await expect(cards).toHaveCount(3);
+  const first = (await cards.nth(0).boundingBox())!;
+  const second = (await cards.nth(1).boundingBox())!;
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  await cards.nth(0).getByRole("button", { name: "Zadania i role" }).press("Enter");
+  await expect(cards.nth(0)).toContainText("Zbudowałam klasyfikator.");
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    // A squeezed column does not widen the document, so check the result block itself.
+    const fact = (await cards.nth(0).locator(".project-fact").boundingBox())!;
+    expect(fact.width).toBeGreaterThan(150);
+    await page.screenshot({ path: `artifacts/project-record-${width}.png`, fullPage: true });
+  }
+  axe = await new AxeBuilder({ page }).include(".record-sheet").analyze();
+  expect(axe.violations).toEqual([]);
 });

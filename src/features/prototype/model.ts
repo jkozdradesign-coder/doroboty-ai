@@ -2,6 +2,7 @@ import { z } from "zod";
 import marketplace from "./data/marketplace.json" with { type: "json" };
 import people from "./data/people.json" with { type: "json" };
 import type { JobWithCompany } from "@/features/jobs/types";
+import { PROJECT_LIMITS, projectSchema, type ProjectInput } from "../projects/schema";
 
 const id = z
   .string()
@@ -65,6 +66,8 @@ export const profileSchema = z.object({
   bio: text,
   location: shortText,
 });
+const savedProjectSchema = projectSchema.extend({ id });
+export type Project = z.infer<typeof savedProjectSchema>;
 const personSchema = profileSchema.extend({
   id,
   role: z.enum(["candidate", "employer", "operator"]),
@@ -72,6 +75,8 @@ const personSchema = profileSchema.extend({
   cv: text,
   exampleScore: z.number().int().min(0).max(100),
   exampleSummary: text,
+  // Absent in saves and imports made before project cards existed.
+  projects: z.array(savedProjectSchema).max(PROJECT_LIMITS.cards).default([]),
 });
 export const stages = [
   "submitted",
@@ -118,6 +123,8 @@ const applicationSchema = z.object({
   score: z.number().int().min(0).max(100),
   summary: text,
   stage: z.enum(stages),
+  // Copy of the attached cards at send time; absent in older saves.
+  projects: z.array(savedProjectSchema).max(PROJECT_LIMITS.attached).default([]),
   events: z
     .array(z.object({ stage: z.enum(stages), at: z.iso.datetime(), note: text }))
     .min(1)
@@ -129,6 +136,7 @@ const draftSchema = z.object({
   notes: text,
   generated: text,
   answer: text,
+  projectIds: z.array(id).max(PROJECT_LIMITS.attached).default([]),
 });
 export const stateSchema = z
   .object({
@@ -143,7 +151,8 @@ export const stateSchema = z
   })
   .superRefine((s, ctx) => {
     const problem = (message: string) => ctx.addIssue({ code: "custom", message });
-    for (const list of [s.companies, s.jobs, s.people, s.applications]) {
+    const projectLists = [...s.people, ...s.applications].map((owner) => owner.projects);
+    for (const list of [s.companies, s.jobs, s.people, s.applications, ...projectLists]) {
       if (new Set(list.map((x) => x.id)).size !== list.length) problem("Duplicate identifiers");
     }
     if (
@@ -200,8 +209,17 @@ export type Application = State["applications"][number];
 export type Action =
   | { type: "select_person"; id: string | null }
   | { type: "profile"; value: z.infer<typeof profileSchema> }
+  | { type: "save_project"; projectId?: string; value: ProjectInput }
+  | { type: "remove_project"; projectId: string }
   | { type: "toggle_saved"; jobId: string }
-  | { type: "draft"; jobId: string; notes: string; generated: string; answer: string }
+  | {
+      type: "draft";
+      jobId: string;
+      notes: string;
+      generated: string;
+      answer: string;
+      projectIds?: string[];
+    }
   | {
       type: "submit";
       jobId: string;
@@ -209,6 +227,7 @@ export type Action =
       generated: string;
       answer: string;
       consent: boolean;
+      projectIds?: string[];
     }
   | { type: "stage"; applicationId: string; stage: Stage; note: string }
   | { type: "withdraw"; applicationId: string }
@@ -241,6 +260,7 @@ export function initialState(): State {
     generatedAnswer: "",
     score: bob.exampleScore,
     summary: bob.exampleSummary,
+    projects: [],
     stage: "submitted",
     events: [{ stage: "submitted", at: "2026-11-02T09:00:00.000Z", note: "" }],
   });
@@ -280,7 +300,23 @@ export function transition(
     s.activePersonId = action.id;
   } else if (action.type === "profile")
     Object.assign(candidate(), profileSchema.parse(action.value));
-  else if (action.type === "toggle_saved") {
+  else if (action.type === "save_project") {
+    const p = candidate();
+    const value = projectSchema.parse(action.value);
+    if (action.projectId === undefined) {
+      if (p.projects.length >= PROJECT_LIMITS.cards)
+        fail(`Możesz dodać najwyżej ${PROJECT_LIMITS.cards} kart produktu.`);
+      p.projects.push({ ...value, id: newId });
+    } else {
+      const index = p.projects.findIndex((x) => x.id === action.projectId);
+      if (index < 0) fail("Nie znaleziono karty produktu.");
+      p.projects[index] = { ...value, id: action.projectId };
+    }
+  } else if (action.type === "remove_project") {
+    const p = candidate();
+    if (!p.projects.some((x) => x.id === action.projectId)) fail("Nie znaleziono karty produktu.");
+    p.projects = p.projects.filter((x) => x.id !== action.projectId);
+  } else if (action.type === "toggle_saved") {
     const p = candidate();
     if (!s.jobs.some((x) => x.id === action.jobId)) fail("Nie znaleziono oferty.");
     const index = s.saved.findIndex((x) => x.candidateId === p.id && x.jobId === action.jobId);
@@ -298,6 +334,12 @@ export function transition(
     if (!action.consent) fail("Zatwierdź treść i zgodę na przesłanie aplikacji.");
     if (s.applications.some((x) => x.candidateId === p.id && x.jobId === job.id))
       fail("Aplikacja na tę ofertę została już wysłana.");
+    const projects = [...new Set(action.projectIds ?? [])].map(
+      (projectId) =>
+        p.projects.find((x) => x.id === projectId) ?? fail("Nie znaleziono karty produktu."),
+    );
+    if (projects.length > PROJECT_LIMITS.attached)
+      fail(`Do aplikacji możesz dołączyć najwyżej ${PROJECT_LIMITS.attached} projekty.`);
     s.applications.push(
       applicationSchema.parse({
         id: newId,
@@ -312,6 +354,7 @@ export function transition(
         generatedAnswer: action.generated,
         score: p.exampleScore,
         summary: p.exampleSummary,
+        projects,
         stage: "submitted",
         events: [{ stage: "submitted", at: now, note: "" }],
       }),

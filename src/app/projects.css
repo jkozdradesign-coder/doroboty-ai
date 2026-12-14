@@ -1,0 +1,252 @@
+/* Candidate project cards: a documented host composition of the profile panel recipe. */
+.project-section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-hint,
+.project-empty {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--gui-text-muted);
+}
+.project-empty {
+  margin-top: 16px;
+}
+.project-card {
+  min-width: 0;
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid #d8d5d1;
+}
+.project-card :is(h4, h5) {
+  margin: 22px 0 6px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+.project-card > p {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.project-tasks,
+.project-roles {
+  display: grid;
+  gap: 10px;
+}
+.project-tasks li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.project-tasks li > span:last-child {
+  min-width: 0;
+}
+.project-tag {
+  flex: 0 0 auto;
+  padding: 1px 10px;
+  border: 1px solid var(--gui-text);
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.project-roles dt {
+  font-weight: 600;
+}
+.project-roles dd {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+.project-actions > p {
+  flex-basis: 100%;
+}
+.project-add {
+  margin-top: 24px;
+}
+.project-status {
+  font-size: 13px;
+}
+.project-status:not(:empty) {
+  margin-top: 14px;
+}
+
+.project-form .field > label {
+  font-weight: 600;
+}
+.project-form .project-actions {
+  margin-top: 0;
+}
+/* Grid and fieldset children default to min-content width, which overflows at 320px. */
+.project-form,
+.project-form * {
+  min-width: 0;
+}
+.project-group {
+  display: grid;
+  gap: 14px;
+}
+.project-group > legend {
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+}
+.project-group > [data-slot="button"] {
+  justify-self: start;
+}
+.project-row {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #d8d5d1;
+  border-radius: 18px;
+}
+.project-row > [data-slot="button"] {
+  justify-self: start;
+}
+.project-categories > legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.project-categories > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-categories label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--gui-text);
+  border-radius: 18px;
+  background: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+.project-categories label:has(:checked) {
+  background: var(--gui-text);
+  color: white;
+}
+.project-categories input {
+  accent-color: var(--gui-color-1);
+}
+.project-categories .error-message {
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .project-row {
+    padding: 12px;
+  }
+}
+
+/* Application form: pick the cards to attach. */
+.project-pick-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--pp-line);
+}
+.project-pick-list > li {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--pp-line);
+  overflow-wrap: anywhere;
+}
+.project-pick-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.project-pick-head > label {
+  min-width: 0;
+}
+.project-pick-head strong {
+  display: block;
+  font-size: 15px;
+}
+.project-pick-head .pp-job-tags {
+  margin-top: 6px;
+}
+.project-preview {
+  margin-top: 12px;
+  padding: 4px 16px 16px;
+  border-radius: 10px;
+  background: var(--pp-paper);
+}
+.project-preview .project-card {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Sent application: the offer card, stacked in the narrower reading column. */
+.pp-job-card.project-summary {
+  grid-template-columns: 65px minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.project-summary .pp-job-side {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-column: 1 / -1;
+  border-left: 0;
+  border-top: 1px solid var(--pp-ink);
+  background: transparent;
+}
+.project-summary h4.pp-job-title {
+  margin: 0;
+}
+.record-reading .project-summary p {
+  margin: 0;
+}
+.record-reading .project-summary .project-before {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.project-summary .pp-job-topline {
+  margin-bottom: 8px;
+}
+.project-summary .project-fact {
+  border-radius: var(--pp-radius-small);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+.record-reading .project-summary .project-usage {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.project-summary .project-details {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.project-details > :is(h5):first-child {
+  margin-top: 0;
+}
+.project-details h5 {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .pp-job-card.project-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-summary > [data-company-logo] {
+    display: none;
+  }
+  .project-summary .pp-job-main {
+    padding: 18px 16px;
+  }
+}

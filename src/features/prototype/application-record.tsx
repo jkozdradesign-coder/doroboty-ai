@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { BackLink } from "@/components/back-link";
 import { ProcessTimeline } from "@/components/process-timeline";
 import { RecordSheet } from "@/components/record-sheet";
+import { ApplicationProjects } from "@/features/projects/application-projects";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { stageLabels, type Application, type Stage } from "./model";
@@ -24,7 +25,15 @@ export function ApplicationRecord({
 }: {
   application: Pick<
     Application,
-    "candidateId" | "candidateName" | "jobTitle" | "stage" | "answer" | "cv" | "score" | "summary"
+    | "candidateId"
+    | "candidateName"
+    | "jobTitle"
+    | "stage"
+    | "answer"
+    | "cv"
+    | "score"
+    | "summary"
+    | "projects"
   >;
   companyName: string;
   audience: "candidate" | "employer";
@@ -93,6 +102,15 @@ export function ApplicationRecord({
                 </>
               ),
             },
+            ...(application.projects.length
+              ? [
+                  {
+                    value: "projects",
+                    label: "Projekty z AI",
+                    content: <ApplicationProjects projects={application.projects} />,
+                  },
+                ]
+              : []),
           ]}
           footer={footer}
         >

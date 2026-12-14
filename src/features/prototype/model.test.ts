@@ -125,6 +125,42 @@ describe("coherent browser scenario", () => {
     unknown.jobs[0].companyId = "missing";
     expect(stateSchema.safeParse(unknown).success).toBe(false);
   });
+  it("copies at most three own project cards into the application", () => {
+    let s = as(initialState(), "candidate-anna");
+    for (const n of [1, 2, 3, 4])
+      s = transition(
+        s,
+        {
+          type: "save_project",
+          value: {
+            name: `Project ${n}`,
+            before: "Manual work.",
+            tasks: [{ description: "Built a prototype.", category: "build" }],
+            roles: [{ role: "Developer", duties: "Integration." }],
+            result: "Faster.",
+            usage: "One team.",
+          },
+        },
+        time,
+        `project-${n}`,
+      );
+    const input = {
+      type: "submit" as const,
+      jobId: s.jobs[0].id,
+      notes: "",
+      generated: "",
+      answer: "Approved application with sufficient context.",
+      consent: true,
+    };
+    const all = ["project-1", "project-2", "project-3", "project-4"];
+    expect(() => transition(s, { ...input, projectIds: all }, time)).toThrow("najwyżej 3");
+    expect(() => transition(s, { ...input, projectIds: ["missing"] }, time)).toThrow(
+      "Nie znaleziono",
+    );
+    const sent = transition(s, { ...input, projectIds: ["project-2"] }, time);
+    const removed = transition(sent, { type: "remove_project", projectId: "project-2" });
+    expect(removed.applications.at(-1)?.projects.map((x) => x.name)).toEqual(["Project 2"]);
+  });
   it("only publishes own-company jobs and keeps submitted job snapshots unchanged", () => {
     const state = as(submitted(), "employer-brightlabs");
     const updated = { ...state.jobs[0], title: "Updated public role" };
